@@ -25,6 +25,12 @@ class RidingNumericSnapshotTest {
     @Test void inFlightCoreReadCannotReattachAfterDisconnectOrWorldUnload() throws Throwable {
         run("inFlightCoreReadCannotReattachAfterDisconnectOrWorldUnload");
     }
+    @Test void pendingReadSurvivesUnrelatedMembershipChanges() throws Throwable {
+        run("pendingReadSurvivesUnrelatedMembershipChanges");
+    }
+    @Test void boardedRiderSurvivesReadAcrossMembershipChange() throws Throwable {
+        run("boardedRiderSurvivesReadAcrossMembershipChange");
+    }
     private static void run(String method) throws Throwable {
         BlockPlacementIntegrationTest.invoke(BlockPlacementIntegrationTest.loader.loadClass(
             "org.mtr.mapping.registry.RidingNumericSnapshotScenarios").getConstructor().newInstance(), method);

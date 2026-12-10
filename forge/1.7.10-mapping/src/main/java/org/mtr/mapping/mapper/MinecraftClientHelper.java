@@ -11,7 +11,9 @@ import java.util.function.Consumer;
 
 @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
 public final class MinecraftClientHelper {
-    private static int nextLocalId = -1;
+    // Vanilla's entity attach packet reserves -1 for dismounting.
+    private static final int FIRST_LOCAL_ENTITY_ID = -2;
+    private static int nextLocalId = FIRST_LOCAL_ENTITY_ID;
     private MinecraftClientHelper() {}
     public static int getRenderDistance() { return Minecraft.getMinecraft().gameSettings.renderDistanceChunks; }
     public static File getResourcePackDirectory() { return Minecraft.getMinecraft().getResourcePackRepository().getDirResourcepacks(); }
@@ -52,8 +54,11 @@ public final class MinecraftClientHelper {
         WorldClient world = Minecraft.getMinecraft().theWorld;
         if (world == null) return;
         if (entity.worldObj != world) throw new IllegalArgumentException("Client entity belongs to a different world");
-        while (world.getEntityByID(nextLocalId) != null) nextLocalId = nextLocalId == Integer.MIN_VALUE ? -1 : nextLocalId-1;
-        int id = nextLocalId; nextLocalId = nextLocalId == Integer.MIN_VALUE ? -1 : nextLocalId-1;
+        int id;
+        do {
+            id = nextLocalId;
+            nextLocalId = id == Integer.MIN_VALUE ? FIRST_LOCAL_ENTITY_ID : id - 1;
+        } while (world.getEntityByID(id) != null);
         // Native addEntityToWorld inserts into a HashSet before changing the ID used by Entity.hashCode().
         entity.setEntityId(id);
         world.addEntityToWorld(id,entity);

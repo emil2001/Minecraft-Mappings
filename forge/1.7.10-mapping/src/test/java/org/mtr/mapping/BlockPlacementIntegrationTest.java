@@ -254,6 +254,10 @@ class BlockPlacementIntegrationTest {
         invoke(loader.loadClass("org.mtr.mapping.ClientCompatibilityScenarios").getConstructor().newInstance(),
             "nativeClientTasksSurviveWorldUnloadButPacketWorkDoesNot");
     }
+    @Test void nativeDismountCannotAttachPlayerToLocalRenderEntity() throws Throwable {
+        invoke(loader.loadClass("org.mtr.mapping.ClientCompatibilityScenarios").getConstructor().newInstance(),
+            "nativeDismountCannotAttachPlayerToLocalRenderEntity");
+    }
     @Test void riderFeetStayOnCabinFloorWithNativeClientEyeOffsetAndSneakSmoothing() throws Throwable {
         invoke(loader.loadClass("org.mtr.mapping.ClientCompatibilityScenarios").getConstructor().newInstance(),
             "riderFeetStayOnCabinFloorWithNativeClientEyeOffsetAndSneakSmoothing");

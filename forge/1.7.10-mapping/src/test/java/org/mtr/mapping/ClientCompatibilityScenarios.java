@@ -1,7 +1,26 @@
 package org.mtr.mapping;
 
+import cpw.mods.fml.relauncher.ReflectionHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityClientPlayerMP;
+import net.minecraft.client.gui.GuiIngame;
+import net.minecraft.client.multiplayer.WorldClient;
+import net.minecraft.client.network.NetHandlerPlayClient;
+import net.minecraft.entity.item.EntityBoat;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.play.server.S1BPacketEntityAttach;
+import net.minecraft.profiler.Profiler;
+import net.minecraft.stats.StatFileWriter;
+import net.minecraft.util.Session;
+import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.WorldSettings;
+import net.minecraft.world.WorldType;
 import org.mtr.mapping.holder.*;
+import org.mtr.mapping.mapper.MinecraftClientHelper;
 import org.mtr.mapping.tool.KeyCodes;
+
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 public class ClientCompatibilityScenarios {
@@ -102,6 +121,57 @@ public class ClientCompatibilityScenarios {
             assertTrue(general[0]); assertFalse(packet[0]);
         }
     }
+    public void nativeDismountCannotAttachPlayerToLocalRenderEntity() throws Exception {
+        int previousId = ReflectionHelper.getPrivateValue(MinecraftClientHelper.class, null, "nextLocalId");
+        try (NativeClientFixture fixture = new NativeClientFixture()) {
+            Minecraft client = fixture.client;
+            NetHandlerPlayClient handler = new NetHandlerPlayClient(client, null, null);
+            WorldClient world = new WorldClient(handler,
+                new WorldSettings(0, WorldSettings.GameType.SURVIVAL, false, false, WorldType.DEFAULT),
+                0, EnumDifficulty.NORMAL, new Profiler());
+            ReflectionHelper.setPrivateValue(NetHandlerPlayClient.class, handler, world, "clientWorldController");
+            client.theWorld = world;
+            EntityClientPlayerMP player = new EntityClientPlayerMP(client, world,
+                new Session("MtrDismountTest", UUID.randomUUID().toString(), "", "legacy"), handler, new StatFileWriter()) {
+                @Override public String getCommandSenderName() { return ""; }
+            };
+            player.setEntityId(101);
+            client.thePlayer = player;
+            client.ingameGUI = new GuiIngame(client);
+
+            EntityAbstractMapping renderEntity = localRenderEntity(world);
+            MinecraftClientHelper.addEntity(renderEntity);
+            assertSame(renderEntity, world.getEntityByID(renderEntity.getEntityId()));
+
+            EntityBoat boat = new EntityBoat(world);
+            world.addEntityToWorld(102, boat);
+            new S1BPacketEntityAttach(0, player, boat).processPacket(handler);
+            assertSame(boat, player.ridingEntity, "The native positive-ID mount must still work");
+            new S1BPacketEntityAttach(0, player, null).processPacket(handler);
+            assertNull(player.ridingEntity, "The native -1 dismount packet must not attach the client to its render entity");
+            assertNull(boat.riddenByEntity);
+
+            ReflectionHelper.setPrivateValue(MinecraftClientHelper.class, null, Integer.MIN_VALUE, "nextLocalId");
+            EntityAbstractMapping last = localRenderEntity(world);
+            MinecraftClientHelper.addEntity(last);
+            assertEquals(Integer.MIN_VALUE, last.getEntityId());
+            EntityAbstractMapping wrapped = localRenderEntity(world);
+            MinecraftClientHelper.addEntity(wrapped);
+            assertTrue(wrapped.getEntityId() < -1, "Wrapping the local entity allocator must keep -1 reserved");
+            assertSame(renderEntity, world.getEntityByID(renderEntity.getEntityId()));
+        } finally {
+            ReflectionHelper.setPrivateValue(MinecraftClientHelper.class, null, previousId, "nextLocalId");
+        }
+    }
+
+    private static EntityAbstractMapping localRenderEntity(WorldClient world) {
+        return new EntityAbstractMapping(world) {
+            @Override protected void entityInit() {}
+            @Override protected void readEntityFromNBT(NBTTagCompound tag) {}
+            @Override protected void writeEntityToNBT(NBTTagCompound tag) {}
+        };
+    }
+
     public void riderFeetStayOnCabinFloorWithNativeClientEyeOffsetAndSneakSmoothing() throws Exception {
         try (NativeClientFixture fixture = new NativeClientFixture()) {
             BlockPlacementScenarios.MemoryWorld world = new BlockPlacementScenarios.MemoryWorld(); world.isRemote = true;

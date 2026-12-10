@@ -156,6 +156,47 @@ public final class RidingNumericSnapshotScenarios {
         }
     }
 
+    public void pendingReadSurvivesUnrelatedMembershipChanges() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.addVehicle(77);
+            fixture.addVehicle(78);
+            fixture.observe(77, 78);
+            fixture.tick(10);
+            fixture.observe(77);
+            fixture.observe(77, 78, 79);
+            fixture.drain();
+            fixture.tick(11);
+            assertEquals(Collections.singleton(77L), fixture.snapshots().keySet(),
+                "Keep the continuously visible vehicle, exclude removed and re-added IDs from the old read");
+            assertEquals(10L, field(fixture.snapshots().get(77L), "freshAt"));
+            fixture.sample(12);
+            assertTrue(fixture.snapshots().containsKey(78L), "The next read may accept the re-added vehicle");
+        }
+    }
+
+    public void boardedRiderSurvivesReadAcrossMembershipChange() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.observe(77);
+            Map<Long, String> poses = Collections.singletonMap(77L, pose(fixture.uuid, false));
+            fixture.complete(0, poses);
+            fixture.tick(0);
+            fixture.nativeWorld.player.setPosition(3, 64, 8);
+            ServerPlayerEntity player = new ServerPlayerEntity(fixture.nativeWorld.player);
+            UpdateVehicleRidingEntities boarding = new UpdateVehicleRidingEntities(51, 77);
+            boarding.add(new VehicleRidingEntity(fixture.uuid, 0, 0, 0, 0, false, false, false, false, false, false, false));
+            RidingPermissions.validate(player, new JsonReader(Utilities.getJsonObjectFromData(boarding)), false);
+            fixture.complete(2, poses);
+            fixture.observe(77, 78);
+            fixture.tick(3);
+            fixture.complete(6, poses);
+            fixture.tick(6);
+            assertTrue(RidingPermissions.refresh(player), "Losing the read at tick two would create a six-tick gap");
+            fixture.complete(12, poses);
+            fixture.tick(12);
+            assertFalse(RidingPermissions.refresh(player), "A genuine six-tick gap must still end the ride");
+        }
+    }
+
     private static String pose(UUID uuid, boolean duplicate) {
         JsonObject root = new JsonObject();
         root.addProperty("schema", 1); root.addProperty("mode", "TRAIN"); root.addProperty("siding", 51); root.addProperty("depot", 52); root.addProperty("moving", false);
